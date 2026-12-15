@@ -3,7 +3,7 @@
 // @namespace    objection.lol
 // @description  An unpolished unfinished shitty garbage poop QOL extension for objection.lol
 // @icon         https://objection.lol/favicon.ico
-// @version      v0.860
+// @version      v0.862
 // @author       Paddy/Danielle
 // @license      CC0
 // @match        https://objection.lol/courtroom
@@ -11,7 +11,6 @@
 // @run-at       document-start
 // @grant        GM_xmlhttpRequest
 // @grant        GM.xmlHttpRequest
-// @grant        unsafeWindow
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @connect      catbox.moe
@@ -48,16 +47,12 @@
 // @connect      api.github.com
 // @connect      store.steampowered.com
 // @connect      arch-img.b4k.dev
-// @connect      7tv.io
-// @connect      cdn.7tv.app
 // @downloadURL https://update.greasyfork.org/scripts/578034/%EB%B2%95%20%28Beop%29.user.js
 // @updateURL https://update.greasyfork.org/scripts/578034/%EB%B2%95%20%28Beop%29.meta.js
 // ==/UserScript==
 
 (function () {
     "use strict";
-
-    const BEOP_VERSION = 'v0.860';
 
     // Pre-hide the native MUI top bar the instant the script runs so it
     // never flashes before our #ep-top-cover takes its place.
@@ -111,12 +106,6 @@
         myUsername: "",
         selfHighlight: true,
         blockedUsers: "",
-        // 7TV chat emotes
-        sevenTvEnabled: true,
-        sevenTvEmoteSize: 32,
-        sevenTvCanvasEmoteSize: 40,
-        sevenTvSoloEmoteSize: 80,
-        sevenTvAnimate: true,
         // UI / Reskin
         chatReskin: true,
         chatBlur: 14,
@@ -133,7 +122,6 @@
         topBarBlur: 12,             // backdrop-filter blur px (glass mode)
         topBarBorderBottom: true,   // 1px border under top bar
         topBarShowStats: true,      // show msgs/users counters
-        topBarShowVersion: true,    // show Beop version in the top bar
         // Messages
         ownMsgBg: "",               // own-message row bg override
         mentionBg: "",              // mention-highlight bg override
@@ -168,6 +156,7 @@
         filegardenUserId: "",
         filegardenToken: "",
         cyctornToken: "",
+        experimentalMusicUploader: false,
         exportFormat: "txt",
         // Background
         backgroundEnabled: false,
@@ -193,8 +182,8 @@
         steamHoverPopup: true,
         // GIF Picker
         gifPickerSource: "giphy",
-        giphyApiKey: "",
-        klipyApiKey: "",
+        giphyApiKey: "t2zvylZkP80HTzBss1aQjoFOvFnwhhqY",
+        klipyApiKey: "tNjXyZXgIm5PM2qaIUioKrVJdWuyIb2EFzPOKOe9TL1LSujfZGhlT73KDDK7M1QP",
         // TTS
         ttsEnabled: false,
         ttsRate: 1.0,
@@ -217,10 +206,7 @@
 
     function loadSettings() {
         const saved = gmGet('enhancer_settings', {});
-        const merged = Object.assign({}, DEFAULTS, saved);
-        delete merged.sevenTvCaseInsensitive;
-        delete merged.experimentalMusicUploader;
-        return merged;
+        return Object.assign({}, DEFAULTS, saved);
     }
     function saveSettings() {
         gmSet('enhancer_settings', settings);
@@ -693,13 +679,6 @@ body.ep-has-beop-bar #root { padding-top: 0 !important; box-sizing: border-box; 
 }
 #ep-clock:empty {
     display: none;
-}
-#ep-top-cover .ep-top-version {
-    font-size: 10px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-weight: 600;
-    white-space: nowrap;
-    opacity: 0.78;
 }
 .ep-top-btn {
     display: inline-grid; place-items: center; min-width: 34px; height: 28px;
@@ -1329,6 +1308,27 @@ body.ep-has-bg > #root { position: relative; z-index: 1; }
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     letter-spacing: 0.03em;
 }
+#ep-pringus-btn {
+    position: fixed;
+    bottom: 12px; right: 122px;
+    z-index: 9992;
+    display: inline-flex; align-items: center;
+    background: color-mix(in srgb, var(--ep-accent, #e05a2b) 18%, rgba(13,13,15,0.97));
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    padding: 5px 11px;
+    font-size: 11px; font-weight: 700;
+    color: #fff; cursor: pointer;
+    backdrop-filter: blur(14px);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.4);
+    transition: background .15s, border-color .15s;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    letter-spacing: 0.03em;
+}
+#ep-pringus-btn:hover {
+    background: color-mix(in srgb, var(--ep-accent, #e05a2b) 30%, rgba(13,13,15,0.97));
+    border-color: rgba(255,255,255,0.2);
+}
 #ep-radio-btn:hover {
     background: color-mix(in srgb, var(--ep-accent, #e05a2b) 30%, rgba(13,13,15,0.97));
     border-color: rgba(255,255,255,0.2);
@@ -1828,7 +1828,6 @@ ${tbText ? `#ep-top-cover .ep-top-btn, #ep-top-cover strong, #ep-top-cover span 
 
 /* ── Stats visibility ── */
 ${settings.topBarShowStats === false ? `.ep-top-stat { display: none !important; }` : ''}
-${settings.topBarShowVersion === false ? `.ep-top-version { display: none !important; }` : ''}
 
 /* ── Message color overrides ── */
 ${settings.ownMsgBg && selfName ? `
@@ -2210,19 +2209,6 @@ ${(() => {
         ${row('inlineImages', 'toggle', 'Inline Media', 'Render images, YouTube, and Twitter/X posts directly in chat')}
     </div>
     <div class="ep-group">
-        <div class="ep-group-title">7TV Emotes</div>
-        ${row('sevenTvEnabled', 'toggle', 'Enable 7TV Emotes', 'Replace :emote and :emote: codes in chat with images')}
-        ${rowRange('sevenTvEmoteSize', 'Chat Emote Size (px)', 16, 80, 1, 'Emote height in the chat feed')}
-        ${rowRange('sevenTvCanvasEmoteSize', 'Canvas Emote Size (px)', 16, 96, 1, 'Direct pixel size for regular emotes on the courtroom stage')}
-        ${rowRange('sevenTvSoloEmoteSize', 'Solo Stage Emote Size (px)', 32, 128, 1, 'A single-emote stage message uses this size')}
-        ${row('sevenTvAnimate', 'toggle', 'Animate Emotes', 'Show animated emotes when the set provides an animated version')}
-        <div class="ep-row">
-            <div class="ep-label"><span>Emote Set</span><small id="ep-7tv-status">Fixed to COVRT</small></div>
-            <button class="ep-btn secondary" id="ep-7tv-refresh-btn" style="padding:5px 10px;font-size:11px;">Refresh Set</button>
-        </div>
-        <small style="display:block;padding:4px 12px 10px;color:#765d45;font-size:10px;line-height:1.4;">Emotes are rendered on your device. Other courtroom users will only see them if they also use a compatible userscript.</small>
-    </div>
-    <div class="ep-group">
         <div class="ep-group-title">User Blocking</div>
         ${row('blockedUsers', 'text', 'Blocked Users', 'Comma-separated usernames to mute')}
     </div>
@@ -2346,7 +2332,6 @@ ${(() => {
         ${rowRange('topBarBlur', 'Glass Blur (px)', 0, 40, 1, 'Backdrop blur — only applies in Glass mode')}
         ${row('topBarBorderBottom', 'toggle', 'Bottom Border', 'Show a 1px separator under the top bar')}
         ${row('topBarShowStats', 'toggle', 'Show Stats', 'Display message and user counters in the top bar')}
-        ${row('topBarShowVersion', 'toggle', 'Show Beop Version', 'Display the userscript version number in the top bar')}
     </div>
     <div class="ep-group">
         <div class="ep-group-title">Message Colors</div>
@@ -2427,10 +2412,15 @@ ${(() => {
 <!-- ADVANCED -->
 <div class="ep-section" data-section="advanced">
     <div class="ep-group">
+        <div class="ep-group-title">Experimental</div>
+        ${row('experimentalMusicUploader', 'toggle', 'Experimental: Music Mass Uploader', 'Show the unfinished multi-file music uploader and its MASS UPLOAD button')}
+        <small style="display:block;padding:8px 12px;color:#765d45;font-size:10px;line-height:1.4;">Off by default while this feature is being repaired. Enable it only when you want to test it.</small>
+    </div>
+    <div class="ep-group">
         <div class="ep-group-title">About & Reset</div>
         <div class="ep-row">
             <div class="ep-label"><span>Version</span></div>
-                <span style="color:#555;font-size:12px;font-family:monospace;">${BEOP_VERSION}</span>
+            <span style="color:#555;font-size:12px;font-family:monospace;">v0.8</span>
         </div>
         <div class="ep-row">
             <div class="ep-label"><span>Reset All Settings</span><small>Restores all defaults</small></div>
@@ -2461,6 +2451,7 @@ ${(() => {
             <div><kbd style="background:#1f1f1f;border:1px solid #333;padding:1px 6px;border-radius:4px;color:#ccc">Ctrl+Shift+B</kbd> — Toggle Background</div>
             <div><kbd style="background:#1f1f1f;border:1px solid #333;padding:1px 6px;border-radius:4px;color:#ccc">Ctrl+Shift+C</kbd> — Toggle Compact Mode</div>
             <div><kbd style="background:#1f1f1f;border:1px solid #333;padding:1px 6px;border-radius:4px;color:#ccc">Ctrl+Shift+X</kbd> — Export Chat Log</div>
+            ${settings.experimentalMusicUploader ? '<div><kbd style="background:#1f1f1f;border:1px solid #333;padding:1px 6px;border-radius:4px;color:#ccc">Shift+X</kbd> — Show/hide music upload status</div>' : ''}
             <div><kbd style="background:#1f1f1f;border:1px solid #333;padding:1px 6px;border-radius:4px;color:#ccc">Ctrl+Shift+N</kbd> — Toggle Now Playing</div>
             <div><kbd style="background:#1f1f1f;border:1px solid #333;padding:1px 6px;border-radius:4px;color:#ccc">Esc</kbd> — Close panels</div>
         </div>
@@ -2605,7 +2596,6 @@ ${(() => {
         // Close buttons
         panelEl.querySelector('#ep-panel-close').addEventListener('click', closePanel);
         panelEl.querySelector('#ep-panel-close-btn').addEventListener('click', closePanel);
-        panelEl.querySelector('#ep-7tv-refresh-btn')?.addEventListener('click', () => loadSevenTvEmotes(true));
 
         // Input changes
         panelEl.querySelectorAll('.ep-swatch').forEach(swatch => {
@@ -2645,11 +2635,7 @@ ${(() => {
                     const span = input.parentElement.querySelector('.ep-range-val');
                     if (span) span.textContent = input.value;
                     // Live-update visual settings without waiting for 'change'
-                    const liveKeys = [
-                        'chatOpacity', 'chatFontSize', 'chatBlur', 'backgroundDim',
-                        'backgroundBlur', 'sfxVolume', 'sevenTvEmoteSize',
-                        'sevenTvCanvasEmoteSize', 'sevenTvSoloEmoteSize',
-                    ];
+                    const liveKeys = ['chatOpacity','chatFontSize','chatBlur','backgroundDim','backgroundBlur','sfxVolume'];
                     if (key === 'chatFontSize') {
                         tagComposerTextentry();
                         applyChatFonts();
@@ -3073,17 +3059,6 @@ ${(() => {
                 break;
             case 'mentionSound':
                 break; // handled in processNewMessage
-            case 'sevenTvEnabled':
-                if (val && sevenTvEmotes.size) refreshExistingSevenTvEmotes();
-                else if (val) loadSevenTvEmotes(false);
-                else refreshExistingSevenTvEmotes();
-                break;
-            case 'sevenTvEmoteSize':
-            case 'sevenTvCanvasEmoteSize':
-            case 'sevenTvSoloEmoteSize':
-            case 'sevenTvAnimate':
-                refreshExistingSevenTvEmotes();
-                break;
             case 'showCatboxStatus':
                 updateHostStatus();
                 break;
@@ -3119,7 +3094,6 @@ ${(() => {
             case 'topBarBlur':
             case 'topBarBorderBottom':
             case 'topBarShowStats':
-            case 'topBarShowVersion':
             case 'ownMsgBg':
             case 'mentionBg':
             case 'msgHoverBg':
@@ -3137,6 +3111,9 @@ ${(() => {
                 break;
             case 'ttsEnabled':
                 if (!val) { ttsQueue = []; _cancelActive(); }
+                break;
+            case 'experimentalMusicUploader':
+                injectNativeMassUploadButton();
                 break;
         }
     }
@@ -3774,14 +3751,6 @@ ${(() => {
     let scrollAnchor = null;
     let isUserScrolling = false;
     let cachedScroller = null;  // cached once found so both places agree
-    let sevenTvEmotes = new Map();
-    let sevenTvAutocompleteState = null;
-    const SEVEN_TV_EMOTE_SET_ID = '01M83AWEHG43Y9FSK9BQ3FE9H5';
-    let sevenTvLoadSequence = 0;
-    let sevenTvLoadingSetId = '';
-    let sevenTvLoadedSetId = '';
-    let activeFrameTextBox = null;
-    const sevenTvCanvasImages = new Map();
     const recentMessageContexts = [];
     const userSides = {};        // username.lower → 'left'|'right'
     const userOrder = [];        // order of first appearance → fallback side
@@ -4123,566 +4092,6 @@ ${(() => {
         return parts;
     }
 
-    function setSevenTvStatus(message, isError = false) {
-        const status = document.getElementById('ep-7tv-status');
-        if (!status) return;
-        status.textContent = message;
-        status.style.color = isError ? '#e06c75' : '#777';
-    }
-
-    function requestSevenTvJson(url) {
-        return new Promise((resolve, reject) => {
-            if (typeof gmRequest !== 'function') {
-                window.fetch(url, { headers: { Accept: 'application/json' } })
-                    .then(response => {
-                        if (!response.ok) throw new Error(`7TV returned HTTP ${response.status}`);
-                        return response.json();
-                    })
-                    .then(resolve, reject);
-                return;
-            }
-
-            let settled = false;
-            const finish = (callback, value) => {
-                if (settled) return;
-                settled = true;
-                window.clearTimeout(timeoutId);
-                callback(value);
-            };
-            const timeoutId = window.setTimeout(
-                () => finish(reject, new Error('7TV request timed out')),
-                16000
-            );
-            try {
-                gmRequest({
-                    method: 'GET',
-                    url,
-                    headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
-                    timeout: 15000,
-                    onload: response => {
-                        if (response.status < 200 || response.status >= 300) {
-                            finish(reject, new Error(`7TV returned HTTP ${response.status}`));
-                            return;
-                        }
-                        try {
-                            finish(resolve, JSON.parse(response.responseText || response.response || '{}'));
-                        } catch {
-                            finish(reject, new Error('7TV returned invalid JSON'));
-                        }
-                    },
-                    onerror: () => finish(reject, new Error('Could not reach 7TV')),
-                    ontimeout: () => finish(reject, new Error('7TV request timed out')),
-                });
-            } catch (error) {
-                finish(reject, error);
-            }
-        });
-    }
-
-    function loadSevenTvEmotes(force = false) {
-        if (!settings.sevenTvEnabled) {
-            sevenTvLoadSequence++;
-            sevenTvLoadingSetId = '';
-            setSevenTvStatus('Disabled');
-            refreshExistingSevenTvEmotes();
-            return;
-        }
-
-        const setId = SEVEN_TV_EMOTE_SET_ID;
-        if (!force && sevenTvLoadedSetId === setId) return;
-        if (!force && sevenTvLoadingSetId === setId) return;
-
-        if (sevenTvLoadedSetId !== setId) {
-            sevenTvEmotes = new Map();
-            sevenTvLoadedSetId = '';
-            refreshExistingSevenTvEmotes();
-        }
-        const sequence = ++sevenTvLoadSequence;
-        sevenTvLoadingSetId = setId;
-        setSevenTvStatus('Loading emotes…');
-
-        requestSevenTvJson(`https://7tv.io/v3/emote-sets/${encodeURIComponent(setId)}`)
-            .then(result => {
-                if (sequence !== sevenTvLoadSequence || !settings.sevenTvEnabled) return;
-                const emotes = new Map();
-                for (const active of Array.isArray(result?.emotes) ? result.emotes : []) {
-                    const data = active?.data || active;
-                    if (!data || (typeof data.lifecycle === 'number' && data.lifecycle !== 3)) continue;
-                    const name = String(active?.name || data.name || '').trim();
-                    const id = String(data.id || active?.id || '').trim();
-                    const files = data.host?.files || active?.host?.files || [];
-                    if (!name || !id || !Array.isArray(files) || files.length === 0) continue;
-                    emotes.set(name, {
-                        id,
-                        name,
-                        hostUrl: data.host?.url || active?.host?.url || '',
-                        files,
-                        animated: !!data.animated,
-                    });
-                }
-
-                sevenTvEmotes = emotes;
-                sevenTvLoadedSetId = setId;
-                sevenTvLoadingSetId = '';
-                refreshExistingSevenTvEmotes();
-                const setName = String(result?.name || 'emote set');
-                setSevenTvStatus(`Loaded ${emotes.size} emote${emotes.size === 1 ? '' : 's'} from ${setName}`);
-                if (force) showToast(`Loaded ${emotes.size} 7TV emotes.`);
-            })
-            .catch(error => {
-                if (sequence !== sevenTvLoadSequence) return;
-                sevenTvLoadingSetId = '';
-                setSevenTvStatus(error?.message || 'Could not load the emote set', true);
-                if (force) showToast(`7TV emotes: ${error?.message || 'load failed'}`);
-            });
-    }
-
-    function getSevenTvImageUrl(emote) {
-        const files = Array.isArray(emote.files) ? emote.files : [];
-        const preferred = ['2x.webp', '1x.webp', '2x.png', '1x.png', '2x.avif', '1x.avif', '2x.gif', '1x.gif'];
-        let selected = null;
-        for (const name of preferred) {
-            selected = files.find(file => file?.name === name);
-            if (selected) break;
-        }
-        if (!selected) return '';
-
-        const fileName = settings.sevenTvAnimate === false
-            ? (selected.static_name || selected.name)
-            : selected.name;
-        if (!/^\d+x(?:_static)?\.(?:webp|png|avif|gif)$/i.test(fileName || '')) return '';
-
-        const base = emote.hostUrl || `//cdn.7tv.app/emote/${encodeURIComponent(emote.id)}`;
-        let parsed;
-        try {
-            parsed = new URL(base.startsWith('//') ? `https:${base}` : base);
-        } catch {
-            return '';
-        }
-        if (parsed.protocol !== 'https:' || !/(^|\.)7tv\.app$/i.test(parsed.hostname)) return '';
-        return `${parsed.href.replace(/\/+$/, '')}/${encodeURIComponent(fileName)}`;
-    }
-
-    function findSevenTvEmote(name) {
-        return sevenTvEmotes.get(name) || null;
-    }
-
-    function getSevenTvAutocompletePrefix(input) {
-        const caret = input.selectionStart;
-        if (typeof caret !== 'number' || caret !== input.selectionEnd) return null;
-        const beforeCursor = input.value.slice(0, caret);
-        const tokenMatch = beforeCursor.match(/:[A-Za-z0-9_+-]*:?$/);
-        if (!tokenMatch) return null;
-
-        const token = tokenMatch[0];
-        const start = caret - token.length;
-        if (start > 0 && /[\w:]/.test(input.value[start - 1])) return null;
-        const prefix = token.slice(1).replace(/:$/, '');
-        if (!prefix) return null;
-        return { start, caret, prefix, token };
-    }
-
-    function setSevenTvAutocompleteValue(input, value, caret) {
-        const prototype = input instanceof HTMLTextAreaElement
-            ? HTMLTextAreaElement.prototype
-            : HTMLInputElement.prototype;
-        const setter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
-        if (setter) setter.call(input, value);
-        else input.value = value;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.setSelectionRange(caret, caret);
-        requestAnimationFrame(() => {
-            if (document.activeElement === input && input.value === value) {
-                input.setSelectionRange(caret, caret);
-            }
-        });
-    }
-
-    function completeSevenTvEmote(input, backwards = false) {
-        if (!settings.sevenTvEnabled || !sevenTvEmotes.size) return false;
-
-        const value = input.value;
-        const caret = input.selectionStart;
-        const previous = sevenTvAutocompleteState;
-        const continuing = previous
-            && previous.input === input
-            && previous.expectedValue === value
-            && previous.expectedCaret === caret;
-        const parsed = continuing
-            ? { start: previous.start, caret, prefix: previous.prefix }
-            : getSevenTvAutocompletePrefix(input);
-        if (!parsed) {
-            sevenTvAutocompleteState = null;
-            return false;
-        }
-
-        const names = [...sevenTvEmotes.values()]
-            .map(emote => emote.name)
-            .filter(name => name.toLowerCase().startsWith(parsed.prefix.toLowerCase()));
-        if (!names.length) {
-            sevenTvAutocompleteState = null;
-            return false;
-        }
-
-        let index;
-        if (continuing) {
-            const currentIndex = names.indexOf(previous.names[previous.index]);
-            if (currentIndex < 0) {
-                sevenTvAutocompleteState = null;
-                return false;
-            }
-            index = (currentIndex + (backwards ? names.length - 1 : 1)) % names.length;
-        } else {
-            if (names.length === 1 && parsed.token === `:${names[0]}:`) return false;
-            index = backwards ? names.length - 1 : 0;
-        }
-
-        const replacement = `:${names[index]}:`;
-        const nextValue = value.slice(0, parsed.start) + replacement + value.slice(caret);
-        const nextCaret = parsed.start + replacement.length;
-        setSevenTvAutocompleteValue(input, nextValue, nextCaret);
-        sevenTvAutocompleteState = {
-            input,
-            start: parsed.start,
-            prefix: parsed.prefix,
-            names,
-            index,
-            expectedValue: nextValue,
-            expectedCaret: nextCaret,
-        };
-        return true;
-    }
-
-    function handleSevenTvAutocompleteKeydown(event) {
-        if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey) return false;
-        const input = event.target;
-        if (!(input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement)
-            || input !== findMessageComposerInput()
-            || input.disabled || input.readOnly) return false;
-        return completeSevenTvEmote(input, event.shiftKey);
-    }
-
-    function getSevenTvDomEmoteSize(sizeMode = 'chat') {
-        if (sizeMode === 'solo') {
-            return Math.max(32, Math.min(128, Number(settings.sevenTvSoloEmoteSize) || 80));
-        }
-        if (sizeMode === 'stage') {
-            return Math.max(16, Math.min(96, Number(settings.sevenTvCanvasEmoteSize) || 40));
-        }
-        return Math.max(16, Math.min(80, Number(settings.sevenTvEmoteSize) || 32));
-    }
-
-    function createSevenTvEmoteImage(emote, token, extraClass = '', sizeMode = 'chat') {
-        const src = getSevenTvImageUrl(emote);
-        if (!src) return null;
-        const size = getSevenTvDomEmoteSize(sizeMode);
-        const img = document.createElement('img');
-        img.className = `ep-7tv-emote${extraClass ? ` ${extraClass}` : ''}`;
-        img.src = src;
-        img.alt = emote.name;
-        img.title = emote.name;
-        img.dataset.epEmoteToken = token;
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.referrerPolicy = 'no-referrer';
-        img.style.cssText = `display:inline-block;height:${size}px;max-height:${size}px;max-width:${size * 3}px;width:auto;object-fit:contain;vertical-align:middle;margin:0 2px;`;
-        return img;
-    }
-
-    function findSevenTvShortcodes(text) {
-        const matches = [];
-        const shortcodePattern = /:([A-Za-z0-9_+-]+):?/g;
-        let match;
-        while ((match = shortcodePattern.exec(text))) {
-            const before = match.index > 0 ? text[match.index - 1] : '';
-            const after = text[match.index + match[0].length] || '';
-            if (/[\w:]/.test(before) || /[\w:+.-]/.test(after)) continue;
-            const emote = findSevenTvEmote(match[1]);
-            if (emote) matches.push({ index: match.index, length: match[0].length, token: match[0], emote });
-        }
-        return matches;
-    }
-
-    function isCourtroomCanvas(context) {
-        const canvas = context?.canvas;
-        const scene = getSceneContainer();
-        if (!canvas || !scene || !scene.contains(canvas)) return false;
-        const rect = canvas.getBoundingClientRect();
-        return rect.width >= 160 && rect.height >= 100;
-    }
-
-    function getSevenTvCanvasImage(emote) {
-        const src = getSevenTvImageUrl(emote);
-        if (!src) return null;
-        let asset = sevenTvCanvasImages.get(src);
-        if (asset) return asset;
-
-        const pageScope = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
-        const ImageCtor = pageScope.Image || window.Image;
-        const image = new ImageCtor();
-        image.crossOrigin = 'anonymous';
-        asset = { image, failed: false };
-        image.onerror = () => {
-            asset.failed = true;
-        };
-        image.src = src;
-        sevenTvCanvasImages.set(src, asset);
-        return asset;
-    }
-
-    function getSevenTvCanvasEmoteSize(context, emote, solo = false) {
-        const configured = solo
-            ? Number(settings.sevenTvSoloEmoteSize) || 80
-            : Number(settings.sevenTvCanvasEmoteSize) || 40;
-        const height = Math.max(solo ? 32 : 16, Math.min(solo ? 128 : 96, configured));
-        const file = emote.files.find(item => item?.name === '2x.webp')
-            || emote.files.find(item => item?.name === '1x.webp')
-            || emote.files[0];
-        const rawRatio = file?.width && file?.height ? file.width / file.height : 1;
-        const ratio = Math.max(0.5, Math.min(3, rawRatio));
-        return { height, width: height * ratio };
-    }
-
-    function getSevenTvCanvasRightEdge(context) {
-        const canvas = context.canvas;
-        if (!canvas) return 0;
-        try {
-            const transform = context.getTransform?.();
-            if (transform?.a) {
-                const deviceEdge = transform.a > 0 ? canvas.width : 0;
-                return (deviceEdge - (transform.e || 0)) / transform.a;
-            }
-        } catch {}
-        return canvas.width;
-    }
-
-    function drawSevenTvCanvasText(context, nativeText, text, x, y, maxWidth, stroke) {
-        const matches = findSevenTvShortcodes(text);
-        if (!matches.length || !isCourtroomCanvas(context)) return false;
-
-        const soloMatch = matches.length === 1
-            && !text.slice(0, matches[0].index).trim()
-            && !text.slice(matches[0].index + matches[0].length).trim();
-        const segments = [];
-        let cursor = 0;
-        let soloEmoteReady = false;
-        for (const match of matches) {
-            if (match.index > cursor) {
-                const value = text.slice(cursor, match.index);
-                segments.push({ type: 'text', value, width: context.measureText(value).width });
-            }
-            const asset = getSevenTvCanvasImage(match.emote);
-            const size = getSevenTvCanvasEmoteSize(context, match.emote, soloMatch);
-            const ready = asset && !asset.failed && asset.image.complete && asset.image.naturalWidth > 0;
-            if (ready && soloMatch) soloEmoteReady = true;
-            segments.push(ready
-                ? { type: 'emote', asset, width: size.width, height: size.height, token: match.token }
-                : { type: 'text', value: match.token, width: context.measureText(match.token).width });
-            cursor = match.index + match.length;
-        }
-        if (cursor < text.length) {
-            const value = text.slice(cursor);
-            segments.push({ type: 'text', value, width: context.measureText(value).width });
-        }
-
-        const naturalWidth = segments.reduce((sum, segment) => sum + segment.width, 0);
-        if (!naturalWidth) return false;
-        const requestedMax = Number(maxWidth);
-        const scaleX = Number.isFinite(requestedMax) && requestedMax > 0 && naturalWidth > requestedMax
-            ? requestedMax / naturalWidth
-            : 1;
-        const finalWidth = naturalWidth * scaleX;
-        const align = context.textAlign || 'start';
-        const direction = context.direction || 'ltr';
-        const alignRight = align === 'right' || (align === 'end' && direction !== 'rtl')
-            || (align === 'start' && direction === 'rtl');
-        const alignCenter = align === 'center';
-        let drawX = x - (alignCenter ? finalWidth / 2 : alignRight ? finalWidth : 0);
-        if (soloEmoteReady) {
-            const fontMatch = String(context.font || '').match(/([\d.]+)px/);
-            const fontSize = fontMatch ? Number(fontMatch[1]) : 18;
-            drawX = getSevenTvCanvasRightEdge(context) - Math.max(8, fontSize * 0.6) - finalWidth;
-        }
-
-        context.save();
-        try {
-            context.translate(drawX, y);
-            context.scale(scaleX, 1);
-            context.textAlign = 'left';
-            let penX = 0;
-            for (const segment of segments) {
-                if (segment.type === 'text') {
-                    if (segment.value) nativeText.call(context, segment.value, penX, 0);
-                } else if (!stroke) {
-                    const baseline = context.textBaseline || 'alphabetic';
-                    const top = baseline === 'top' || baseline === 'hanging' ? 0
-                        : baseline === 'middle' ? -segment.height / 2
-                        : baseline === 'bottom' || baseline === 'ideographic' ? -segment.height
-                        : -segment.height * 0.82;
-                    context.drawImage(segment.asset.image, penX, top, segment.width, segment.height);
-                }
-                penX += segment.width;
-            }
-        } catch (error) {
-            console.warn('[Beop] Could not draw a 7TV emote on the courtroom canvas', error);
-            context.restore();
-            return false;
-        }
-        context.restore();
-        return true;
-    }
-
-    function installSevenTvCanvasHook() {
-        const pageScope = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
-        const prototype = pageScope.CanvasRenderingContext2D?.prototype;
-        if (!prototype || prototype.__beopSevenTvCanvasHook) return;
-
-        const nativeFillText = prototype.fillText;
-        const nativeStrokeText = prototype.strokeText;
-        if (typeof nativeFillText !== 'function') return;
-
-        prototype.fillText = function(text, x, y, maxWidth) {
-            const value = String(text ?? '');
-            if (settings.sevenTvEnabled && sevenTvEmotes.size
-                && drawSevenTvCanvasText(this, nativeFillText, value, x, y, maxWidth, false)) return;
-            return nativeFillText.apply(this, arguments);
-        };
-        if (typeof nativeStrokeText === 'function') {
-            prototype.strokeText = function(text, x, y, maxWidth) {
-                const value = String(text ?? '');
-                if (settings.sevenTvEnabled && sevenTvEmotes.size
-                    && drawSevenTvCanvasText(this, nativeStrokeText, value, x, y, maxWidth, true)) return;
-                return nativeStrokeText.apply(this, arguments);
-            };
-        }
-        Object.defineProperty(prototype, '__beopSevenTvCanvasHook', {
-            value: true,
-            configurable: false,
-        });
-    }
-
-    function replaceSevenTvEmotesInTextNode(textNode, sizeMode = 'chat') {
-        const text = textNode.nodeValue || '';
-        if (!text.includes(':') || !sevenTvEmotes.size) return;
-        const matches = findSevenTvShortcodes(text);
-        if (!matches.length) return;
-        const surroundingText = textNode.parentElement?.textContent || text;
-        const isSoloStageEmote = sizeMode === 'stage'
-            && matches.length === 1
-            && !text.slice(0, matches[0].index).trim()
-            && !text.slice(matches[0].index + matches[0].length).trim()
-            && surroundingText.trim() === text.trim();
-        const imageSizeMode = isSoloStageEmote ? 'solo' : sizeMode;
-        const fragment = document.createDocumentFragment();
-        let cursor = 0;
-        let changed = false;
-        for (const match of matches) {
-            const img = createSevenTvEmoteImage(match.emote, match.token, '', imageSizeMode);
-            if (!img) continue;
-            fragment.appendChild(document.createTextNode(text.slice(cursor, match.index)));
-            fragment.appendChild(img);
-            cursor = match.index + match.length;
-            changed = true;
-        }
-
-        if (!changed) return;
-        fragment.appendChild(document.createTextNode(text.slice(cursor)));
-        textNode.parentNode?.replaceChild(fragment, textNode);
-    }
-
-    function replaceSevenTvEmotesInElement(root, sizeMode = 'chat') {
-        if (!root || !settings.sevenTvEnabled || !sevenTvEmotes.size) return;
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-            acceptNode: textNode => {
-                const parent = textNode.parentElement;
-                if (!parent) return NodeFilter.FILTER_REJECT;
-                if (parent.closest('a, script, style, .ep-msg-actions, .ep-msg-context, .ep-reply-quote, .ep-7tv-emote')) {
-                    return NodeFilter.FILTER_REJECT;
-                }
-                if (parent.closest('strong, b, [class*="username"], [class*="Username"], [class*="ListItemText-primary"], [class*="MuiListItemText-primary"]')) {
-                    return NodeFilter.FILTER_REJECT;
-                }
-                return NodeFilter.FILTER_ACCEPT;
-            },
-        });
-        const nodes = [];
-        let textNode;
-        while ((textNode = walker.nextNode())) nodes.push(textNode);
-        nodes.forEach(node => replaceSevenTvEmotesInTextNode(node, sizeMode));
-    }
-
-    function frameTextPosition(nodes, offset) {
-        let remaining = offset;
-        for (const node of nodes) {
-            const length = (node.nodeValue || '').length;
-            if (remaining < length) return { node, offset: remaining };
-            remaining -= length;
-        }
-        const last = nodes[nodes.length - 1];
-        return last ? { node: last, offset: (last.nodeValue || '').length } : null;
-    }
-
-    function replaceSevenTvEmotesInFrame(root) {
-        if (!root || !settings.sevenTvEnabled || !sevenTvEmotes.size) return;
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-            acceptNode: textNode => {
-                const parent = textNode.parentElement;
-                if (!parent || parent.closest('script, style, img.ep-7tv-emote')) return NodeFilter.FILTER_REJECT;
-                return NodeFilter.FILTER_ACCEPT;
-            },
-        });
-        const nodes = [];
-        let textNode;
-        while ((textNode = walker.nextNode())) nodes.push(textNode);
-        if (!nodes.length) return;
-
-        const fullText = nodes.map(node => node.nodeValue || '').join('');
-        const matches = findSevenTvShortcodes(fullText);
-        const isSoloStageEmote = matches.length === 1
-            && !fullText.slice(0, matches[0].index).trim()
-            && !fullText.slice(matches[0].index + matches[0].length).trim();
-        const imageSizeMode = isSoloStageEmote ? 'solo' : 'stage';
-        for (let i = matches.length - 1; i >= 0; i--) {
-            const match = matches[i];
-            const start = frameTextPosition(nodes, match.index);
-            const end = frameTextPosition(nodes, match.index + match.length);
-            const img = createSevenTvEmoteImage(match.emote, match.token, 'ep-7tv-frame-emote', imageSizeMode);
-            if (!start || !end || !img) continue;
-            try {
-                const range = document.createRange();
-                range.setStart(start.node, start.offset);
-                range.setEnd(end.node, end.offset);
-                range.deleteContents();
-                range.insertNode(img);
-            } catch (error) {
-                console.warn('[Beop] Could not place a 7TV emote in the courtroom scene', error);
-            }
-        }
-    }
-
-    function findFrameTextBox() {
-        if (activeFrameTextBox?.isConnected) return activeFrameTextBox;
-        const scene = getSceneContainer();
-        if (!scene) return null;
-        const pattern = /textbox|text-box|speech|dialogue|testimony|message-text|bubble-text|line-text|chattext|chat-text/i;
-        for (const el of scene.querySelectorAll('[class], [id]')) {
-            if (!(el instanceof HTMLElement) || !pattern.test(`${el.className} ${el.id}`)) continue;
-            if (el.closest('ul, #ep-chat-list, .MuiInputBase-root, textarea, .ep-composer-textentry')) continue;
-            return el;
-        }
-        return null;
-    }
-
-    function refreshExistingSevenTvEmotes() {
-        document.querySelectorAll('img.ep-7tv-emote[data-ep-emote-token]').forEach(img => {
-            img.replaceWith(document.createTextNode(img.dataset.epEmoteToken || ''));
-        });
-        if (!settings.sevenTvEnabled || !sevenTvEmotes.size) return;
-        chatListEl?.querySelectorAll(':scope > li').forEach(li => replaceSevenTvEmotesInElement(li));
-        replaceSevenTvEmotesInFrame(findFrameTextBox());
-        replaceSevenTvEmotesInElement(getSceneContainer(), 'stage');
-    }
-
     function processTextNodes(li, username, rawText) {
         // Walk text nodes and replace URLs
         const walker = document.createTreeWalker(li, NodeFilter.SHOW_TEXT, {
@@ -4708,8 +4117,6 @@ ${(() => {
             const frag = buildRichFragment(text, username, embeddedUrls);
             if (frag) textNode.parentNode.replaceChild(frag, textNode);
         }
-
-        replaceSevenTvEmotesInElement(li);
     }
 
     function hasHighlight(text) {
@@ -6196,15 +5603,6 @@ ${(() => {
         const TEXT_PAT = /textbox|text-box|speech|dialogue|testimony|message-text|bubble-text|line-text|chattext|chat-text/i;
         let textBoxObs = null;
         let lastTextBox = null;
-        let frameEmoteTick = 0;
-
-        function scheduleFrameEmoteRefresh(el) {
-            if (frameEmoteTick || !settings.sevenTvEnabled || !sevenTvEmotes.size) return;
-            frameEmoteTick = requestAnimationFrame(() => {
-                frameEmoteTick = 0;
-                if (el?.isConnected) replaceSevenTvEmotesInFrame(el);
-            });
-        }
 
         function animateAddedNode(node) {
             if (node.nodeType === 1) {
@@ -6229,34 +5627,28 @@ ${(() => {
             if (el === lastTextBox) return;
             if (textBoxObs) textBoxObs.disconnect();
             lastTextBox = el;
-            activeFrameTextBox = el;
             textBoxObs = new MutationObserver(function(muts) {
                 muts.forEach(function(mut) {
                     mut.addedNodes.forEach(animateAddedNode);
                 });
-                scheduleFrameEmoteRefresh(el);
             });
-            textBoxObs.observe(el, { childList: true, subtree: true, characterData: true });
-            scheduleFrameEmoteRefresh(el);
+            textBoxObs.observe(el, { childList: true, subtree: true });
         }
 
         // Scan for the text box continuously as the DOM changes
-        function scanTextBox() {
+        const domScanner = new MutationObserver(function() {
             const scene = getSceneContainer();
             if (!scene) return;
-            replaceSevenTvEmotesInElement(scene, 'stage');
             const els = scene.querySelectorAll('[class],[id]');
             for (let i = 0; i < els.length; i++) {
                 const el = els[i];
                 if (!TEXT_PAT.test(el.className + ' ' + el.id)) continue;
                 if (el.closest('ul, #ep-chat-list, .MuiInputBase-root, textarea, .ep-composer-textentry')) continue;
                 observeTextBox(el);
-                return;
+                break;
             }
-        }
-        const domScanner = new MutationObserver(scanTextBox);
+        });
         domScanner.observe(document.body, { childList: true, subtree: true });
-        scanTextBox();
     }
 
     // ─── Chat observer ───────────────────────────────────────────────────────────
@@ -8146,7 +7538,6 @@ ${(() => {
             <div class="ep-top-right">
                 <button class="ep-top-btn" type="button" data-top-action="users" title="Users">Users</button>
                 <span id="ep-clock"></span>
-                <span id="ep-top-version" class="ep-top-version" title="Beop userscript version">${BEOP_VERSION}</span>
                 <span class="ep-top-stat">msgs: <span id="ep-stat-msgs">0</span></span>
                 <span class="ep-top-stat">users: <span id="ep-stat-users">—</span></span>
                 <span class="ep-top-stat">spectators: <span id="ep-stat-spectators">—</span></span>
@@ -8170,6 +7561,17 @@ ${(() => {
         btn.title = 'Toggle Cyctorn Radio';
         btn.textContent = 'CourtDog FM';
         document.body.appendChild(btn);
+
+        const pringusBtn = document.createElement('button');
+        pringusBtn.id = 'ep-pringus-btn';
+        pringusBtn.type = 'button';
+        pringusBtn.textContent = 'pringus';
+        pringusBtn.setAttribute('aria-label', 'Play Vine Boom sound');
+        document.body.appendChild(pringusBtn);
+        pringusBtn.addEventListener('click', () => {
+            const sound = new Audio('https://file.garden/aoytWzoiUSDu3TKG/vine-boom-sound-effect_KT89XIq.mp3');
+            sound.play().catch(() => {});
+        });
 
         const panel = document.createElement('div');
         panel.id = 'ep-radio-panel';
@@ -8350,9 +7752,12 @@ ${(() => {
 
     // ─── Hotkeys ─────────────────────────────────────────────────────────────────
     document.addEventListener('keydown', ev => {
-        if (handleSevenTvAutocompleteKeydown(ev)) {
+        if (ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.metaKey
+            && String(ev.key || '').toLowerCase() === 'x'
+            && settings.experimentalMusicUploader && musicUploaderEl) {
             ev.preventDefault();
             ev.stopImmediatePropagation();
+            toggleMusicUploadStatus();
             return;
         }
         if (ev.key === 'Escape' && musicUploadBusy) {
@@ -8801,7 +8206,6 @@ ${(() => {
     function init() {
         settings = loadSettings();
         autoScrollEnabled = settings.autoScroll !== false;
-        installSevenTvCanvasHook();
 
         // Inject base styles
         const style = document.createElement('style');
@@ -8819,7 +8223,6 @@ ${(() => {
 
         // Create UI elements
         createPanel();
-        loadSevenTvEmotes(false);
         createCourtroomBar();
         createTopCover();
         createStatusBar();
@@ -8857,9 +8260,6 @@ ${(() => {
     // Deferring to 'load' replicates the old document-idle timing while
     // letting the pre-hide style at the top of this IIFE run immediately
     // at document-start, before any native bars are painted.
-    // Install the canvas hook immediately as well so the page renderer cannot
-    // draw a new stage message before the emote-aware fillText wrapper exists.
-    installSevenTvCanvasHook();
     if (document.readyState === 'complete') {
         init();
     } else {
